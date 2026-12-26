@@ -558,10 +558,15 @@ contains
         real(wp), intent(inout) :: start, finish
         integer                 :: j, k, l
         real(wp)                :: r2
+        integer                 :: output_step
 
         call cpu_time(start)
 
-        if (old_ic) call s_read_ic_data_files(ic%q_cons_vf)
+        if (old_ic) then
+            ! The old parallel IC reader always opens the shared file.
+            call s_acoustic_energy_tag(merge(n_start, t_step_start, parallel_io .and. cfl_adap_dt), .false., .false.)
+            call s_read_ic_data_files(ic%q_cons_vf)
+        end if
 
         call s_generate_initial_condition()
 
@@ -594,6 +599,9 @@ contains
         else
             call s_write_data_files(ic%q_cons_vf, ic%q_prim_vf, ic%bc_type)
         end if
+        output_step = 0
+        if (parallel_io .and. .not. file_per_process) output_step = merge(n_start, t_step_start, cfl_dt)
+        call s_acoustic_energy_tag(output_step, .true., file_per_process)
 
         call cpu_time(finish)
 
@@ -653,6 +661,7 @@ contains
         ! Broadcasting the user inputs to all of the processors and performing the parallel computational domain decomposition.
         ! Neither procedure has to be carried out if pre-process is in fact not truly executed in parallel.
         call s_mpi_bcast_user_inputs()
+        call s_initialize_acoustic_scaling()
 
         ! Save original BCs before decomposition overwrites them with MPI neighbor ranks
         ib_bc_x = bc_x

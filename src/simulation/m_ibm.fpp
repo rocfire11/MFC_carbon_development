@@ -974,12 +974,15 @@ contains
                                 mdot_k = 0._wp
                                 e_s = 0._wp
                                 if (surface_converged .and. rho_s > 0._wp) then
-                                    ! W_k omega_k and the energy they carry, sum_k mdot_k (h_k(T_s) + v_n^2/2), per unit wall area
+                                    ! Scale only species enthalpy. Blowing kinetic energy stays in mechanical units.
                                     call get_surface_net_production_rates(rho_s, T_s, Ys_s, mdot_k)
                                     call get_species_enthalpies_mass(T_s, h_w)
                                     $:GPU_LOOP(parallelism='[seq]')
                                     do q = 1, num_species
                                         mdot_k(q) = molecular_weights(q)*mdot_k(q)
+                                        if (acoustic_beta < 1._wp) then
+                                            h_w(q) = acoustic_beta*h_w(q)
+                                        end if
                                         e_s = e_s + mdot_k(q)*(h_w(q) + 0.5_wp*v_stefan**2)
                                     end do
                                 end if
@@ -1165,6 +1168,9 @@ contains
                         end do
                     end if
 
+                    if (acoustic_beta < 1._wp) then
+                        e_IP = acoustic_beta*e_IP
+                    end if
                     q_cons_vf(eqn_idx%E)%sf(j, k, l) = rho*e_IP + dyn_pres
                 else
                     call s_compute_energy(pres_GP, alpha_rho_GP, alpha_IP, vel_sum_g, E_ghost)

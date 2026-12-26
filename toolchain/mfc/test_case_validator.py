@@ -10,6 +10,7 @@ exercises configurations that are meant to pass).
 import fnmatch
 import math
 import unittest
+from unittest.mock import patch
 
 from .case_validator import AMR_VETTED_FLAGS, CaseConstraintError, CaseValidator, _logical_switch_names, amr_unvetted_flags, apply_amr_defaults, validate_case_constraints
 from .params.definitions import CONSTRAINTS
@@ -1074,6 +1075,51 @@ class TestGrcbcOutflowTargets(ConstraintTestCase):
         y = {**BASE_2D, "bc_y%beg": -7, "bc_y%end": -8, "bc_y%grcbc_out": "T", "bc_y%pres_out": 1.0, "bc_y%grcbc_vel_out": "T"}
         self.assertRejects(y, "bc_y%vel_out(2) must be specified")
         self.assertAccepts({**y, "bc_y%vel_out(2)": 0.0})
+
+
+class TestAcousticReduction(ConstraintTestCase):
+    def test_representable_coefficients(self):
+        for single, exponent in ((True, 63), (False, 511)):
+            with patch(__package__ + ".case_validator.CFG") as cfg:
+                cfg.return_value.single = single
+                limit = 2.0**exponent
+                self.assertAccepts({**CHEMISTRY, "acoustic_reduction": limit})
+                for factor in (True, 0.99, math.nan, math.inf, -math.inf, math.nextafter(limit, math.inf)):
+                    self.assertRejects({**CHEMISTRY, "acoustic_reduction": factor}, "acoustic_reduction must be")
+
+    def test_scaled_flux_wall(self):
+        case = {
+            **CHEMISTRY,
+            **CYLINDER,
+            "acoustic_reduction": 5,
+            "low_Mach": 2,
+            "viscous": "T",
+            "weno_Re_flux": "T",
+            "ib_flux_wall": "T",
+            "ib_visc_compact": "T",
+            "chem_params%diffusion": "T",
+            "weno_avg": "T",
+            "surface_cantera_file": "surface.yaml",
+            "surface_phase": "surf",
+            "patch_ib(1)%surface_reaction": 1,
+            "patch_ib(1)%thermal_bc": 2,
+            "patch_ib(1)%Twall": 1700.0,
+            "fluid_pp(1)%Re(1)": 1000.0,
+        }
+        self.assertAccepts(case)
+        self.assertAccepts({**case, "patch_ib(1)%thermal_bc": 1})
+        for thermal_bc in (1, 2):
+            with self.subTest(thermal_bc=thermal_bc):
+                self.assertAccepts({**case, "patch_ib(1)%thermal_bc": thermal_bc, "ib_force_wrt": "T"})
+        force_case = {**case, "ib_force_wrt": "T"}
+        self.assertRejects({**force_case, "patch_ib(1)%moving_ibm": 1}, "moving_ibm = 0")
+        self.assertRejects({**force_case, "patch_ib(1)%vel(1)": 1.0}, "zero velocity and rotation")
+        self.assertRejects({**force_case, "patch_ib(1)%angular_vel(3)": 1.0}, "zero velocity and rotation")
+        self.assertRejects({**force_case, "collision_model": 1}, "requires collision_model")
+        self.assertAccepts({**case, "acoustic_reduction": 1, "ib_flux_wall": "F"})
+        for key, value in (("ib_flux_wall", "F"), ("ib_mass_relax", 1), ("patch_ib(1)%thermal_bc", 3), ("patch_ib(1)%slip", "T"), ("ib_wall_order", 1)):
+            self.assertRejects({**case, key: value}, f"requires {key}")
+        self.assertRejects({**case, "num_ibs": 2}, "requires patch_ib(2)%surface_reaction")
 
 
 class TestImmersedBoundarySurfaceChemistry(ConstraintTestCase):

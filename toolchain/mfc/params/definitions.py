@@ -707,6 +707,7 @@ def _load():
     _r("cantera_file", STR, {"chemistry"})
     _r("surface_cantera_file", STR, {"chemistry"})
     _r("surface_phase", STR, {"chemistry"})
+    _r("acoustic_reduction", REAL, {"chemistry"}, desc="Constant reacting-gas sound-speed divisor (default 1).")
     _r("chemistry", LOG, {"chemistry"})
 
     # Condensed-phase reactive burn (programmed pressure burn on the multi-fluid model)
@@ -1535,6 +1536,7 @@ _nv(
 )
 _nv(_PRE_POST, "num_fluids", "weno_order", "recon_type", "muscl_order", "mhd", "nb", "igr", "igr_order")
 # sigR: the QBMM moment initialization, which simulation also runs on AMR blocks
+_nv(_ALL, "acoustic_reduction")
 _nv(_ALL, "sigR")
 _nv(_ALL, "reactive_burn", "rburn")
 _nv(_PRE_SIM, "ib_airfoil")

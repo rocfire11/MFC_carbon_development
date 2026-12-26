@@ -842,7 +842,11 @@ contains
                                 ! Compute mixture sound speed; the projection solves the acoustics implicitly and scales it.
                                 ! Scaled into c_dt, not in place: NVHPC reads c = c/x as a product reduction on c, private or
                                 ! not, and then drops the min reductions on the inviscid and capillary candidates
-                                call s_compute_speed_of_sound(pres, rho, gamma, pi_inf, alpha, c, alpha_rho)
+                                if (acoustic_beta < 1._wp) then
+                                    call s_compute_speed_of_sound(acoustic_beta*pres, rho, gamma, pi_inf, alpha, c, alpha_rho)
+                                else
+                                    call s_compute_speed_of_sound(pres, rho, gamma, pi_inf, alpha, c, alpha_rho)
+                                end if
                                 if (proj_c_div > 0._wp) then
                                     c_dt = c/proj_c_div
                                 else

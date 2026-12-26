@@ -8,6 +8,7 @@
 !> @brief Shared input validation checks for grid dimensions and the fixed-bound limits (amdflang, Intel GPUs)
 module m_checker_common
 
+    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use m_global_parameters
     use m_mpi_proxy
     use m_helper_basic
@@ -25,6 +26,20 @@ contains
         logical, intent(in)         :: check_total_cells
         integer(kind=8), intent(in) :: n_global
 
+        ! Keep the squared factor finite and its reciprocal normal.
+        ! lint: runtime-check direct namelist input may bypass Python validation
+
+        @:PROHIBIT(.not. ieee_is_finite(acoustic_reduction), "Acoustic reduction must be finite")
+        ! lint: runtime-check direct namelist input may bypass Python validation
+        @:PROHIBIT(acoustic_reduction < 1._wp, "Acoustic reduction must be >= 1")
+        ! lint: runtime-check representability depends on compiled working precision
+        @:PROHIBIT(acoustic_reduction > scale(1._wp, (maxexponent(1._wp) - 2)/2), "Acoustic reduction is too large")
+
+        if (acoustic_reduction > 1._wp) then
+            ! lint: runtime-check chemistry is an executable compile-time property
+            @:PROHIBIT(.not. chemistry, "Scaled acoustics requires chemistry")
+            print *, "Acoustic reduction (c/c*):", acoustic_reduction, "  Stored energy: rho*(e/alpha**2 + K)"
+        end if
         if (check_total_cells) call s_check_total_cells(n_global)
         #:if FIXED_BOUNDS
             call s_check_fixed_bounds

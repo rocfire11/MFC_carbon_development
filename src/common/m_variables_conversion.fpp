@@ -118,7 +118,11 @@ contains
 
             T_guess = T
 
-            call get_temperature(e_Per_Kg - Pdyn_Per_Kg, T_guess, Y_rs, .true., T)
+            if (acoustic_beta < 1._wp) then
+                call get_temperature((e_Per_Kg - Pdyn_Per_Kg)/acoustic_beta, T_guess, Y_rs, .true., T)
+            else
+                call get_temperature(e_Per_Kg - Pdyn_Per_Kg, T_guess, Y_rs, .true., T)
+            end if
             call get_pressure(rho, T, Y_rs, pres)
         #:endif
 
@@ -826,6 +830,9 @@ contains
                         T = q_prim_vf(eqn_idx%E)%sf(j, k, l)*mix_mol_weight/(gas_constant*rho)
                         call get_mixture_energy_mass(T, Ys, e_mix)
 
+                        if (acoustic_beta < 1._wp) then
+                            e_mix = acoustic_beta*e_mix
+                        end if
                         q_cons_vf(eqn_idx%E)%sf(j, k, l) = dyn_pres + rho*e_mix
                     else
                         ! Computing the energy from the pressure
@@ -1039,6 +1046,10 @@ contains
                         R_gas = gas_constant/mix_mol_weight
                         T_K = pres_K/rho_K/R_gas
                         call get_mixture_energy_mass(T_K, Y_K, E_K)
+                        if (acoustic_beta < 1._wp) then
+                            pres_K = acoustic_beta*pres_K
+                            E_K = acoustic_beta*E_K
+                        end if
                         E_K = rho_K*E_K + 5.e-1_wp*rho_K*vel_K_sum
                     else
                         ! Computing the energy from the pressure

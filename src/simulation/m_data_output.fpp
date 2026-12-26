@@ -110,6 +110,7 @@ contains
         write (run_info_unit, '(13X,A)') 'number. Please note that only'
         write (run_info_unit, '(13X,A)') 'those stability conditions pertinent ' // 'to the physics included in'
         write (run_info_unit, '(13X,A)') 'the current computation are displayed.'
+        if (acoustic_reduction > 1._wp) write (run_info_unit, *) 'ICFL uses c divided by ', acoustic_reduction
         if (hypoelasticity) then
             write (run_info_unit, '(13X,A)') 'NOTE: the reported ICFL uses the acoustic ' // 'sound speed only; it may'
             write (run_info_unit, '(13X,A)') 'underestimate the elastic characteristic ' // 'speeds.'
@@ -243,7 +244,11 @@ contains
                         call s_compute_cell_diffusivity(alpha, alpha_rho, Dth)
 
                         call s_compute_cfl_gamma(q_prim_vf, j, k, l, pres, rho, gamma)
-                        call s_compute_speed_of_sound(pres, rho, gamma, pi_inf, alpha, c, alpha_rho)
+                        if (acoustic_beta < 1._wp) then
+                            call s_compute_speed_of_sound(acoustic_beta*pres, rho, gamma, pi_inf, alpha, c, alpha_rho)
+                        else
+                            call s_compute_speed_of_sound(pres, rho, gamma, pi_inf, alpha, c, alpha_rho)
+                        end if
 
                         ! How close each Mie-Gruneisen phase is to the compression its Hugoniot fit can represent.
                         ! Past 1 there is no shock state to find and the reference curve is fiction, so it is reduced
@@ -436,7 +441,11 @@ contains
 
                     call s_compute_cell_state(q_prim_vf, pres, rho, gamma, pi_inf, Re, alpha, alpha_rho, vel, vel_sum, qv, j, k, l)
                     call s_compute_cfl_gamma(q_prim_vf, j, k, l, pres, rho, gamma)
-                    call s_compute_speed_of_sound(pres, rho, gamma, pi_inf, alpha, c, alpha_rho)
+                    if (acoustic_beta < 1._wp) then
+                        call s_compute_speed_of_sound(acoustic_beta*pres, rho, gamma, pi_inf, alpha, c, alpha_rho)
+                    else
+                        call s_compute_speed_of_sound(pres, rho, gamma, pi_inf, alpha, c, alpha_rho)
+                    end if
                     if (proj_method) c = 0._wp
 
                     if (any_non_newtonian) then
@@ -1329,7 +1338,12 @@ contains
         $:GPU_UPDATE(host='[patch_ib(1:num_ibs)]')
 
         if (wrt_force) call s_open_ib_history(ib_hist_file, 'ib_forces', IB_FORCE_NF)
-        if (ib_heat_wrt) call s_open_ib_history(ib_heat_file, 'ib_heat', IB_HEAT_NF)
+        if (acoustic_beta < 1._wp) then
+            ! qdot is the net artificial energy rate into the body, including unscaled mechanical work.
+            if (ib_heat_wrt) call s_open_ib_history(ib_heat_file, 'ib_heat_D', IB_HEAT_NF)
+        else
+            if (ib_heat_wrt) call s_open_ib_history(ib_heat_file, 'ib_heat', IB_HEAT_NF)
+        end if
 
         do i = 1, n_write
             ib_idx = i

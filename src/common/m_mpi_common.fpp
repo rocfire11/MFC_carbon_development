@@ -58,6 +58,48 @@ module m_mpi_common
 
 contains
 
+    !> The raw conservative payload has no header. Untagged steps use legacy physical energy.
+    impure subroutine s_acoustic_energy_tag(step, saving, per_rank)
+
+        integer, intent(in)                    :: step
+        logical, intent(in)                    :: saving, per_rank
+        character(len=len_trim(case_dir) + 80) :: path
+        integer                                :: unit, ios
+        real(wp)                               :: factor
+        logical                                :: found
+
+        if (proc_rank /= 0) return
+        if (.not. parallel_io) then
+            write (path, '(A,I0,A)') trim(case_dir) // '/p_all/p0/', step, '/acoustic_v1'
+        else if (per_rank) then
+            write (path, '(A,I0,A)') trim(case_dir) // '/restart_data/lustre_', step, '/acoustic_v1'
+        else
+            write (path, '(A,I0,A)') trim(case_dir) // '/restart_data/acoustic_v1_', step, '.txt'
+        end if
+        inquire (file=path, exist=found)
+        if (saving .and. acoustic_reduction > 1._wp) then
+            open (newunit=unit, file=path, status='replace', action='write', iostat=ios)
+            if (ios == 0) write (unit, *, iostat=ios) acoustic_reduction
+            if (ios == 0) close (unit, iostat=ios)
+            if (ios /= 0) call s_mpi_abort('Cannot save acoustic energy tag: ' // trim(path))
+        else if (found) then
+            open (newunit=unit, file=path, status='old', action='read', iostat=ios)
+            if (ios /= 0) call s_mpi_abort('Cannot open acoustic energy tag: ' // trim(path))
+            if (saving) then
+                close (unit, status='delete')
+                return
+            end if
+            factor = 0._wp
+            read (unit, *, iostat=ios) factor
+            close (unit)
+            if (ios /= 0) call s_mpi_abort('Invalid acoustic energy tag: ' // trim(path))
+            if (factor /= acoustic_reduction .or. factor <= 1._wp) call s_mpi_abort('Acoustic energy mismatch: ' // trim(path))
+        else if (acoustic_reduction > 1._wp) then
+            call s_mpi_abort('Missing acoustic energy tag: ' // trim(path))
+        end if
+
+    end subroutine s_acoustic_energy_tag
+
     !> Initialize the module.
     impure subroutine s_initialize_mpi_common_module(exchange_all_chemistry_temperatures_in, use_rdma_transport_in, &
         & num_beta_vars_in)

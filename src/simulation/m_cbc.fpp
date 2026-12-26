@@ -324,6 +324,10 @@ contains
                 Del_out(${CBC_DIR}$) = Del_in(${CBC_DIR}$)
                 pres_in(${CBC_DIR}$) = bc_${XYZ}$%pres_in
                 pres_out(${CBC_DIR}$) = bc_${XYZ}$%pres_out
+                if (acoustic_beta < 1._wp) then
+                    if (bc_${XYZ}$%grcbc_in) pres_in(${CBC_DIR}$) = acoustic_beta*pres_in(${CBC_DIR}$)
+                    if (bc_${XYZ}$%grcbc_out) pres_out(${CBC_DIR}$) = acoustic_beta*pres_out(${CBC_DIR}$)
+                end if
                 do i = 1, num_fluids
                     alpha_rho_in(i, ${CBC_DIR}$) = bc_${XYZ}$%alpha_rho_in(i)
                     alpha_in(i, ${CBC_DIR}$) = bc_${XYZ}$%alpha_in(i)
@@ -664,6 +668,10 @@ contains
                             R_gas = gas_constant/Mw
                             T = pres/rho/R_gas
                             call get_mixture_caloric_state(T, Ys, Cp_i, Cp, Cv, e_mix)
+                            if (acoustic_beta < 1._wp) then
+                                pres = acoustic_beta*pres
+                                e_mix = acoustic_beta*e_mix
+                            end if
                             E = rho*e_mix + 5.e-1_wp*rho*vel_K_sum
                             if (chem_params%gamma_method == 1) then
                                 !> gamma_method = 1: Ref. Section 2.3.1 Formulation of doi:10.7907/ZKW8-ES97.
@@ -730,6 +738,9 @@ contains
                                 end do
                             end if
                         end do
+                        if (acoustic_beta < 1._wp) then
+                            dpres_ds = acoustic_beta*dpres_ds
+                        end if
 
                         ! First-Order Temporal Derivatives of Primitive Variables
                         lambda(1) = vel(dir_idx(1)) - c
@@ -878,11 +889,20 @@ contains
                             $:GPU_LOOP(parallelism='[seq]')
                             do i = 1, num_species
                                 h_k(i) = h_k(i)*gas_constant/molecular_weights(i)*T
+                                if (acoustic_beta < 1._wp) then
+                                    h_k(i) = acoustic_beta*h_k(i)
+                                end if
                                 sum_Enthalpies = sum_Enthalpies + (rho*h_k(i) - pres*Mw/molecular_weights(i)*Cp/R_gas)*dYs_dt(i)
                             end do
-                            flux_rs${XYZ}$_vf_l(-1, k, r, eqn_idx%E) = flux_rs${XYZ}$_vf_l(0, k, r, &
-                                                & eqn_idx%E) + ds(0)*((E/rho + pres/rho)*drho_dt + rho*vel_dv_dt_sum + Cp*T*L(2) &
-                                                & /(c*c) + sum_Enthalpies)
+                            if (acoustic_beta < 1._wp) then
+                                flux_rs${XYZ}$_vf_l(-1, k, r, eqn_idx%E) = flux_rs${XYZ}$_vf_l(0, k, r, &
+                                                    & eqn_idx%E) + ds(0)*((E/rho + pres/rho)*drho_dt + rho*vel_dv_dt_sum &
+                                                    & + gamma*L(2) + sum_Enthalpies)
+                            else
+                                flux_rs${XYZ}$_vf_l(-1, k, r, eqn_idx%E) = flux_rs${XYZ}$_vf_l(0, k, r, &
+                                                    & eqn_idx%E) + ds(0)*((E/rho + pres/rho)*drho_dt + rho*vel_dv_dt_sum &
+                                                    & + Cp*T*L(2)/(c*c) + sum_Enthalpies)
+                            end if
                             $:GPU_LOOP(parallelism='[seq]')
                             do i = 1, num_species
                                 flux_rs${XYZ}$_vf_l(-1, k, r, i - 1 + eqn_idx%species%beg) = flux_rs${XYZ}$_vf_l(0, k, r, &

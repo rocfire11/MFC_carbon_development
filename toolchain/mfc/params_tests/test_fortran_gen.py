@@ -212,8 +212,13 @@ def test_generate_decls_emits_typed_declarations():
     for out in (pre, sim, post):
         assert "fluid_pp" in out
 
-    # acoustic is sim-only
-    assert "acoustic" in sim and "acoustic" not in pre
+    # Acoustic sources are simulation-only.
+    assert "acoustic_source" in sim
+    assert "acoustic_source" not in pre
+
+    # Acoustic reduction is a runtime input in all three targets.
+    for out in (pre, sim, post):
+        assert "acoustic_reduction" in out
 
     # Exact line shape (harvested from the manual declaration it replaces).
     # Note: _ARRAY_DECL_COL=36; the type+dim string is longer so no padding space before ::

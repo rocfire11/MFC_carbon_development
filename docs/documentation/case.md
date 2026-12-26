@@ -2016,3 +2016,20 @@ If a production case differs strongly from the one used to tune, check its "PCG 
 
 Different solver settings agree to within the solve tolerance, not bit for bit.
 Keep them fixed when comparing runs exactly, for example in regression tests.
+
+
+## Low-Mach Acoustic Scaling
+
+The acoustic-scaling formulation reduces the acoustic propagation
+speed while retaining the leading-order unsteady low-Mach dynamics
+of the reacting flow.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `acoustic_reduction` | Real | 1.0 | Runtime sound-speed divisor for reacting ideal-gas flows. A value of 1.0 recovers the unscaled equations. Values greater than 1.0 enable acoustic scaling. |
+
+The effective Mach number is the physical Mach number multiplied
+by `acoustic_reduction`. The scaling factor must be selected so that
+the effective Mach number and relevant unsteady acoustic time-scale
+ratios remain sufficiently small. Changing `acoustic_reduction`
+does not require recompilation of an otherwise compatible executable.

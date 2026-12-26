@@ -154,6 +154,7 @@ contains
             end if
         end if
 
+        call s_acoustic_energy_tag(t_step, .false., file_per_process)
         call s_read_data_files(t_step)
 
         if (amr) call s_read_amr_data(t_step)
@@ -333,6 +334,7 @@ contains
 
         if (E_wrt .or. cons_vars_wrt) then
             write (varname, '(A)') 'E'
+            if (acoustic_reduction > 1._wp) varname = 'E_scaled'
             call s_write_field(varname, t_step, q_cons_vf(eqn_idx%E), x_beg, x_end, y_beg, y_end, z_beg, z_end)
         end if
 
@@ -1003,6 +1005,7 @@ contains
         end if
 
         call s_mpi_bcast_user_inputs()
+        call s_initialize_acoustic_scaling()
 
         ! Save original BCs before decomposition overwrites them with MPI neighbor ranks
         ib_bc_x = bc_x

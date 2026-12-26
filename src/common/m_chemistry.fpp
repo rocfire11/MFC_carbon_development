@@ -110,6 +110,9 @@ contains
                     end do
 
                     T_in = real(q_T_sf%sf(x, y, z), kind=wp)
+                    if (acoustic_beta < 1._wp) then
+                        energy = energy/acoustic_beta
+                    end if
                     call get_temperature(energy, dflt_T_guess, Ys, .true., T_in)
                     q_T_sf%sf(x, y, z) = T_in
                 end do
@@ -247,6 +250,9 @@ contains
                             energy = energy - 0.5_wp*(q_cons_vf(eqn)%sf(x, y, z)/rho)**2
                         end do
                         T = q_T_sf%sf(x, y, z)
+                        if (acoustic_beta < 1._wp) then
+                            energy = energy/acoustic_beta
+                        end if
                         call get_temperature(energy, T, Ys, .true., T_new)
                         T = T_new
                         ! Net rate (creation - destruction) on purpose: nsub sizes the accuracy of the
@@ -295,6 +301,9 @@ contains
                     ! re-solve T from the fresh internal energy so the first predictor sub-step starts
                     ! from the post-advection state (q_T_sf holds the pre-update RK-stage temperature).
                     T = q_T_sf%sf(x, y, z)
+                    if (acoustic_beta < 1._wp) then
+                        energy = energy/acoustic_beta
+                    end if
                     call get_temperature(energy, T, Ys, .true., T_new)
                     T = T_new
 
@@ -562,6 +571,9 @@ contains
                                     Mass_Diffu_Energy = lambda_Cell*dT_dxi + Mass_Diffu_Energy
 
                                     ! Update flux arrays
+                                    if (acoustic_beta < 1._wp) then
+                                        Mass_Diffu_Energy = acoustic_beta*Mass_Diffu_Energy
+                                    end if
                                     flux_src_flat(x, y, z, eqn_idx%E) = flux_src_flat(x, y, z, eqn_idx%E) - Mass_Diffu_Energy
 
                                     $:GPU_LOOP(parallelism='[seq]')

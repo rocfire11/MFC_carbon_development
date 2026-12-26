@@ -1053,6 +1053,13 @@ contains
                                                 gamma_L = 1.0_wp/(Gamm_L - 1.0_wp); gamma_R = 1.0_wp/(Gamm_R - 1.0_wp)
                                             end if
 
+                                            if (acoustic_beta < 1._wp) then
+                                                ! Switch to mechanical pressure only after physical caloric evaluation.
+                                                pres_L = acoustic_beta*pres_L
+                                                pres_R = acoustic_beta*pres_R
+                                                E_L = acoustic_beta*E_L
+                                                E_R = acoustic_beta*E_R
+                                            end if
                                             E_L = rho_L*E_L + 5.e-1*rho_L*vel_L_rms
                                             E_R = rho_R*E_R + 5.e-1*rho_R*vel_R_rms
                                             H_L = (E_L + pres_L)/rho_L

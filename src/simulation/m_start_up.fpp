@@ -87,6 +87,7 @@ contains
 
         type(scalar_field), dimension(sys_size), intent(inout) :: q_cons_vf
 
+        call s_acoustic_energy_tag(merge(n_start, t_step_start, cfl_dt), .false., file_per_process)
         if (.not. parallel_io) then
             call s_read_serial_data_files(q_cons_vf)
         else
@@ -847,6 +848,7 @@ contains
             call s_write_data_files(q_cons_ts(stor)%vf, q_T_sf, q_prim_vf, save_count, bc_type)
         end if
 
+        call s_acoustic_energy_tag(save_count, .true., file_per_process)
         if (cfl_dt .and. .not. ib) call s_write_restart_time(save_count)
         ! Write IB kinematic state for restart (its records carry the time)
         if (ib) call s_write_ib_state_file(save_count)
@@ -1133,6 +1135,7 @@ contains
         end if
 
         call s_mpi_bcast_user_inputs()
+        call s_initialize_acoustic_scaling()
 
         ! Save original BCs before decomposition overwrites them with MPI neighbor ranks
         ib_bc_x = bc_x

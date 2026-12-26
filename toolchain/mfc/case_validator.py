@@ -34,6 +34,22 @@ DILUTE_VOID_FRACTION_MAX = 0.1
 # to auto-generate docs/documentation/physics_constraints.md.
 # See the contributing guide for how to add entries.
 PHYSICS_DOCS = {
+    "check_acoustic_reduction": {
+        "title": "Low-Mach Acoustic Scaling",
+        "category": "Thermodynamic Constraints",
+        "math": r"\alpha \geq 1,\quad c^* = c/\alpha,\quad P = p/\alpha^2,\quad E^* = \rho(e/\alpha^2 + |\mathbf{u}|^2/2)",
+        "explanation": (
+            "Acoustic reduction is a runtime sound-speed divisor. A value of one "
+            "recovers the unscaled equations. Larger values reduce acoustic stiffness "
+            "while introducing a finite-Mach-number approximation to low-Mach flow. "
+            "The scaled formulation currently supports the direct reacting ideal-gas "
+            "HLLC path, with stationary immersed boundaries using thermal boundary "
+            "conditions 1 or 2. The effective Mach number and relevant unsteady "
+            "acoustic equilibration scales must remain sufficiently small. "
+            "Restart data must use a compatible acoustic energy convention."
+        ),
+        "references": [],
+    },
     "check_inflow_ramp": {
         "title": "Inflow Ramp",
         "category": "Boundary Conditions",
@@ -3183,6 +3199,60 @@ class CaseValidator:
         if num_fluids is not None and perturb_sph_fluid is not None:
             self.prohibit(perturb_sph_fluid > num_fluids or perturb_sph_fluid < 0, "perturb_sph_fluid must be between 0 and num_fluids")
 
+    def check_acoustic_reduction(self):
+        """The scaled energy convention is restricted to the direct reacting HLLC path."""
+        a = self.get("acoustic_reduction", 1)
+        # Keep beta normal and the squared factor finite in the working precision.
+        if isinstance(a, bool) or not isinstance(a, (float, int)) or not 1 <= a <= 2 ** (63 if CFG().single else 511):
+            self.prohibit(True, "acoustic_reduction must be >= 1 with a representable square and normal reciprocal square")
+            return
+        if a == 1:
+            return
+        required = {"chemistry": "T", "num_fluids": 1, "model_eqns": 2, "riemann_solver": 2, "wave_speeds": 1, "avg_state": 2}
+        if self.get("ib") == "T":
+            # check_ibm also enforces fixed flux walls, surface mechanisms and compact-gradient prerequisites.
+            required.update({"ib_flux_wall": "T", "viscous": "T", "ib_visc_compact": "T", "low_Mach": 2})
+            required["chem_params%diffusion"] = "T"
+            for key, default in (("ib_wall_order", 2), ("ib_ip_interp", 2), ("ib_second_order_vel", "F"), ("ib_mass_relax", 0), ("collision_model", 0)):
+                self.prohibit(self.get(key, default) != default, f"Scaled IBM requires {key} = {default}")
+            geometry = 8 if self.get("p", 0) > 0 else 2
+            for i in range(1, self.get("num_ibs", 0) + 1):
+                pre = f"patch_ib({i})%"
+                self.prohibit(self.get(pre + "geometry") != geometry, f"Scaled IBM requires {pre}geometry = {geometry}")
+                self.prohibit(self.get(pre + "surface_reaction") != 1, f"Scaled IBM requires {pre}surface_reaction = 1")
+                self.prohibit(self.get(pre + "thermal_bc") not in (1, 2), f"Scaled IBM requires {pre}thermal_bc = 1 or 2")
+                self.prohibit(self.get(pre + "slip", "F") == "T", f"Scaled IBM requires {pre}slip = F")
+                moving = any(self.get(f"{pre}{field}({j})", 0) != 0 for field in ("vel", "angular_vel") for j in range(1, 4))
+                self.prohibit(moving, f"Scaled IBM requires zero velocity and rotation for patch_ib({i})")
+        for key, value in required.items():
+            self.prohibit(self.get(key) != value, f"acoustic_reduction requires {key} = {value}")
+        unsupported = (
+            "amr proj_method igr cyl_coord mhd relativity hypoelasticity reactive_burn relax qbmm bubbles_euler bubbles_lagrange "
+            "particles_lagrange surface_tension acoustic_source old_ic probe_wrt c_wrt gamma_wrt heat_ratio_wrt T_wrt "
+            "bf_x bf_y bf_z bf_spatial_support synthetic_turbulence muscl_char"
+        )
+        for key in unsupported.split():
+            self.prohibit(self.get(key) == "T", f"acoustic_reduction does not support {key}")
+        forcing = any(self.is_set(f"mean_mflux({i})") or self.get(f"mean_dpdx({i})", 0) != 0 for i in range(1, 4))
+        self.prohibit(forcing or self.is_set("mean_temp") or self.get("mean_qdot", 0) != 0, "acoustic_reduction does not support mean forcing")
+        cfl = self.get("cfl_adap_dt") == "T" or self.get("cfl_const_dt") == "T"
+        transport = self.get("chem_params%diffusion") == "T" or self.get("viscous") == "T"
+        self.prohibit(cfl and transport and self.get("chem_params%transport_dt") != "T", "Scaled CFL with transport requires chem_params%transport_dt")
+        self.prohibit(self.get("fluid_pp(1)%eos", 1) not in (1, 2) or self.get("fluid_pp(1)%pi_inf", 0) != 0, "acoustic_reduction requires ideal gas")
+        self.prohibit(
+            self.get("fluid_pp(1)%k_therm", 0) != 0 or self.get("chem_params%transport_model", 1) != 1,
+            "acoustic_reduction requires mixture-averaged transport",
+        )
+        self.prohibit(
+            self.get("low_Mach", 0) not in (0, 2) or self.get("face_bound", 0) not in (0, 1),
+            "acoustic_reduction requires low_Mach 0 or 2 and face_bound 0 or 1",
+        )
+        self.prohibit(self.get("num_bc_patches", 0) > 0, "acoustic_reduction does not support boundary patches")
+        for axis, size in zip("xyz", "mnp"):
+            if self.get(size, 0) > 0:
+                for end in ("beg", "end"):
+                    self.prohibit(self.get(f"bc_{axis}%{end}") not in (-1, -3, -7, -8), "acoustic_reduction requires boundary codes -1, -3, -7 or -8")
+
     def check_chemistry(self):
         """Checks chemistry constraints (pre-process)
 
@@ -4120,6 +4190,7 @@ class CaseValidator:
     def validate_common(self):
         """Validate parameters common to all stages"""
         self.check_parameter_types()  # Type validation first
+        self.check_acoustic_reduction()
         self.check_build_flags()
         self.check_simulation_domain()
         self.check_domain_bounds()

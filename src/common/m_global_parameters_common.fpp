@@ -36,6 +36,9 @@ module m_global_parameters_common
 
     !> @name Chemistry modeling (Fypp compile-time constant; same value in all targets)
     !> @{
+    !> Derived runtime acoustic energy and pressure coefficient.
+    real(wp) :: acoustic_beta = 1._wp
+    $:GPU_DECLARE(create='[acoustic_beta]')
     logical, parameter :: chemistry = .${chemistry}$.
     !> Some fluid's EOS is density-dependent (Mie-Gruneisen, JWL, Vinet); Fypp constant, so the chain is dead code in stiffened-gas
     !! builds.
@@ -118,6 +121,15 @@ module m_global_parameters_common
     !> @}
 
 contains
+
+    !> Initialize acoustic scaling after broadcasting the user inputs.
+    impure subroutine s_initialize_acoustic_scaling()
+
+        acoustic_beta = 1._wp/acoustic_reduction**2
+
+        $:GPU_UPDATE(device='[acoustic_beta]')
+
+    end subroutine s_initialize_acoustic_scaling
 
     !> Initialize equation-index state (eqn_idx and sys_size) from the namelist parameters. This is the shared skeleton: it covers
     !! the model_eqns dispatch, all eqn_idx field assignments, and the hypoelastic/surface-tension/chemistry extensions.
@@ -352,6 +364,7 @@ contains
     impure subroutine s_assign_common_defaults
 
         ! Logistics
+        acoustic_reduction = 1._wp
         case_dir = '.'
 
         ! Computational domain parameters (m/n/p set here; caller must call s_update_cell_bounds after)
